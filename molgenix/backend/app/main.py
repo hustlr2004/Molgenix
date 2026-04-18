@@ -249,7 +249,12 @@ async def run_pipeline(
             else str(top_sas_molecules[0].id)
         )
         optimized_result = await OptimizationService.optimize_molecule(best_molecule_id, db)
-        report_result = await ReportService.generate_report(str(target.id), db)
+        report_result = await ReportService.generate_report(
+            str(target.id),
+            db,
+            target_context=target,
+            molecule_ids=[str(molecule.id) for molecule in molecules],
+        )
 
         scored_molecules = [
             _serialize_molecule(

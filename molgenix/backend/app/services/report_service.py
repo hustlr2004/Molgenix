@@ -4,11 +4,13 @@ Report Service - Generate PDF drug discovery reports with ReportLab.
 
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
+from uuid import UUID
 
 from app.services.gemini_service import GeminiService
 
@@ -46,9 +48,9 @@ class ReportService:
         return styles
 
     @staticmethod
-    def _report_path(target_id: str) -> Path:
+    def _report_path(report_id: str) -> Path:
         ReportService.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-        return ReportService.REPORTS_DIR / f"{target_id}.pdf"
+        return ReportService.REPORTS_DIR / f"{report_id}.pdf"
 
     @staticmethod
     def _traffic_color(value: str) -> colors.Color:
@@ -63,6 +65,66 @@ class ReportService:
     @staticmethod
     def _generate_target_summary(target_name: str, target_context: Dict[str, Any]) -> str:
         return GeminiService.generate_target_summary(target_name, target_context)
+
+    @staticmethod
+    async def _ensure_target_context(target: Any) -> Any:
+        """Hydrate report fields that are not persisted on the Target model."""
+        required_fields = (
+            "disease",
+            "chembl_id",
+            "known_inhibitors",
+            "structure_count",
+            "pdb_id",
+            "function",
+            "druggability_breakdown",
+            "gemini_source",
+        )
+        if all(getattr(target, field, None) not in (None, "") for field in required_fields):
+            return target
+
+        from app.services.target_service import TargetEnrichmentService
+
+        inferred = TargetEnrichmentService.infer_target_info_from_query(getattr(target, "name", "") or "")
+        gene_symbol = inferred.get("gene_symbol") or getattr(target, "name", "")
+
+        uniprot_result, chembl_result, pdb_result = await asyncio.gather(
+            TargetEnrichmentService.query_uniprot(gene_symbol),
+            TargetEnrichmentService.query_chembl(gene_symbol),
+            TargetEnrichmentService.query_pdb(gene_symbol),
+            return_exceptions=True,
+        )
+
+        uniprot_result = uniprot_result if isinstance(uniprot_result, dict) else {}
+        chembl_result = chembl_result if isinstance(chembl_result, dict) else {}
+        pdb_result = pdb_result if isinstance(pdb_result, dict) else {}
+
+        _, breakdown = TargetEnrichmentService.calculate_druggability_score(
+            has_chembl=bool(chembl_result.get("chembl_id")),
+            known_inhibitors=chembl_result.get("known_inhibitors", 0),
+            organism=uniprot_result.get("organism", ""),
+            has_pdb=pdb_result.get("has_pdb_structure", False),
+            structure_count=pdb_result.get("structure_count", 0),
+            protein_name=getattr(target, "name", "") or "",
+            gene_symbol=gene_symbol,
+        )
+
+        target.disease = getattr(target, "disease", None) or inferred.get("disease") or "N/A"
+        target.chembl_id = getattr(target, "chembl_id", None) or chembl_result.get("chembl_id") or "N/A"
+        target.known_inhibitors = (
+            getattr(target, "known_inhibitors", None)
+            if getattr(target, "known_inhibitors", None) is not None
+            else chembl_result.get("known_inhibitors", 0)
+        )
+        target.structure_count = (
+            getattr(target, "structure_count", None)
+            if getattr(target, "structure_count", None) is not None
+            else pdb_result.get("structure_count", 0)
+        )
+        target.pdb_id = getattr(target, "pdb_id", None) or pdb_result.get("pdb_id") or "N/A"
+        target.function = getattr(target, "function", None) or uniprot_result.get("function") or ""
+        target.druggability_breakdown = getattr(target, "druggability_breakdown", None) or breakdown
+        target.gemini_source = getattr(target, "gemini_source", None) or "report_hydrated"
+        return target
 
     @staticmethod
     def _molecule_image(smiles: str) -> io.BytesIO | None:
@@ -278,7 +340,12 @@ class ReportService:
         doc.build(story)
 
     @staticmethod
-    async def generate_report(target_id: str, db: Any) -> Dict[str, Any]:
+    async def generate_report(
+        target_id: str,
+        db: Any,
+        target_context: Any | None = None,
+        molecule_ids: List[str] | None = None,
+    ) -> Dict[str, Any]:
         """Generate a PDF report for a target and persist the report record."""
         from app.models.molecule import Molecule
         from app.models.report import Report
@@ -288,26 +355,23 @@ class ReportService:
         if not target:
             raise ValueError("Target not found")
 
-        molecules = (
-            db.query(Molecule)
-            .filter(Molecule.target_id == target.id)
-            .order_by(Molecule.docking_score.asc().nullslast())
-            .limit(5)
-            .all()
-        )
+        molecule_query = db.query(Molecule).filter(Molecule.target_id == target.id)
+        if molecule_ids:
+            molecule_uuids = [UUID(str(molecule_id)) for molecule_id in molecule_ids]
+            molecule_query = molecule_query.filter(Molecule.id.in_(molecule_uuids))
+
+        molecules = molecule_query.order_by(Molecule.docking_score.asc().nullslast(), Molecule.created_at.desc()).limit(5).all()
         if len(molecules) < 1:
             raise ValueError("No molecules found for target")
 
-        pdf_path = ReportService._report_path(str(target.id))
-        ReportService._build_pdf(target, molecules, pdf_path)
+        report = Report(target_id=target.id, pdf_path="")
+        db.add(report)
+        db.flush()
 
-        existing_report = db.query(Report).filter(Report.target_id == target.id).first()
-        if existing_report:
-            existing_report.pdf_path = str(pdf_path)
-            report = existing_report
-        else:
-            report = Report(target_id=target.id, pdf_path=str(pdf_path))
-            db.add(report)
+        pdf_path = ReportService._report_path(str(report.id))
+        report_target = await ReportService._ensure_target_context(target_context or target)
+        ReportService._build_pdf(report_target, molecules, pdf_path)
+        report.pdf_path = str(pdf_path)
 
         db.commit()
         db.refresh(report)

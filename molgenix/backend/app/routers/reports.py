@@ -60,7 +60,16 @@ async def download_report(
     """Stream a generated report PDF."""
     try:
         pdf_path = ReportService.get_report_file(str(report_id), db)
-        return FileResponse(path=str(pdf_path), media_type="application/pdf", filename=pdf_path.name)
+        return FileResponse(
+            path=str(pdf_path),
+            media_type="application/pdf",
+            filename=pdf_path.name,
+            headers={
+                "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                "Pragma": "no-cache",
+                "Expires": "0",
+            },
+        )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ValueError as exc:
