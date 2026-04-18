@@ -3,14 +3,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import PageWrapper from '../components/layout/PageWrapper'
 import Card from '../components/ui/Card'
 import Button from '../components/ui/Button'
-import Input from '../components/ui/Input'
 import Textarea from '../components/ui/Textarea'
-import Badge from '../components/ui/Badge'
 import Divider from '../components/ui/Divider'
 import { analyzeTarget, getAllTargets } from '../services/api'
 
 const DEFAULT_QUERY = ''
-const DEFAULT_SMILES = ''
 const DEMO_QUERY = "BACE1 beta-secretase enzyme involved in Alzheimer's disease"
 const MAX_QUERY_LENGTH = 300
 const EXAMPLE_QUERIES = [
@@ -24,8 +21,6 @@ function SearchPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const [query, setQuery] = useState(DEFAULT_QUERY)
-  const [seedSmiles, setSeedSmiles] = useState(DEFAULT_SMILES)
-  const [nMolecules, setNMolecules] = useState(10)
   const [error, setError] = useState('')
   const [isRunning, setIsRunning] = useState(false)
   const hasAutoSubmitted = useRef(false)
@@ -53,7 +48,7 @@ function SearchPage() {
       return
     }
 
-    await submitAnalysis(normalizedQuery, seedSmiles, nMolecules)
+    await submitAnalysis(normalizedQuery, '', 10)
   }
 
   useEffect(() => {
@@ -77,7 +72,6 @@ function SearchPage() {
       window.setTimeout(() => {
         if (!cancelled) {
           setQuery(DEMO_QUERY)
-          setSeedSmiles(DEFAULT_SMILES)
         }
       }, 0)
 
@@ -100,7 +94,7 @@ function SearchPage() {
           hasAutoSubmitted.current = true
           window.setTimeout(() => {
             if (!cancelled) {
-              submitAnalysis(DEMO_QUERY, DEFAULT_SMILES, 10)
+              submitAnalysis(DEMO_QUERY, '', 10)
             }
           }, 800)
         }
@@ -141,37 +135,6 @@ function SearchPage() {
             <span className="search-counter">
               {query.length} / {MAX_QUERY_LENGTH}
             </span>
-          </label>
-
-          <label className="field field--spaced">
-            <span className="field__row">
-              <span>Seed SMILES</span>
-              <Badge variant="neutral">Optional</Badge>
-            </span>
-            <span className="field__help">
-              A known compound used as a structural scaffold for generation
-            </span>
-            <Input
-              className="search-input--mono"
-              value={seedSmiles}
-              onChange={(event) => setSeedSmiles(event.target.value)}
-              placeholder="CC(=O)Oc1ccccc1C(=O)O"
-            />
-          </label>
-
-          <label className="field field--spaced">
-            <span>Molecules to generate</span>
-            <div className="slider-row">
-              <input
-                className="search-slider"
-                type="range"
-                min="5"
-                max="50"
-                value={nMolecules}
-                onChange={(event) => setNMolecules(Number(event.target.value))}
-              />
-              <strong>{nMolecules} molecules</strong>
-            </div>
           </label>
 
           <Divider className="search-divider" />

@@ -4,7 +4,6 @@ import Button from '../ui/Button'
 
 const navItems = [
   { key: 'search', to: '/search', label: 'Search' },
-  { key: 'history', to: '/search', label: 'History' },
 ]
 
 function Navbar() {

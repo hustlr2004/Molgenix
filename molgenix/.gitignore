@@ -42,3 +42,4 @@ htmlcov/
 *.pdb
 *.mol2
 *.sdf
+backend/data/reports/*.pdf

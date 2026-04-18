@@ -13,6 +13,8 @@ import { useTarget } from '../hooks/useTarget'
 import { useMolecules } from '../hooks/useMolecules'
 import { usePipeline } from '../hooks/usePipeline'
 
+const DEFAULT_PIPELINE_MOLECULE_COUNT = 100
+
 function readCachedPipeline(targetId) {
   try {
     const cached = window.localStorage.getItem('mgx_last_pipeline')
@@ -124,7 +126,11 @@ function TargetPage() {
     completionHandledRef.current = false
 
     try {
-      await pipeline.run(`${target.name}${target.disease ? ` ${target.disease}` : ''}`, null, 10)
+      await pipeline.run(
+        `${target.name}${target.disease ? ` ${target.disease}` : ''}`,
+        null,
+        DEFAULT_PIPELINE_MOLECULE_COUNT,
+      )
     } catch (error) {
       showToast(error.message, 'error')
     }

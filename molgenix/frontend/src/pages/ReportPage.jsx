@@ -214,7 +214,7 @@ function ReportPage() {
       <section className="report-stats">
         <div className="report-stat">
           <strong>{molecules.length}</strong>
-          <span>Molecules Screened</span>
+          <span>Candidates Generated</span>
         </div>
         <div className="report-stat__divider" />
         <div className="report-stat">
@@ -234,7 +234,10 @@ function ReportPage() {
       </section>
 
       <section className="report-section">
-        <p className="report-section__label">Top Molecular Leads</p>
+        <p className="report-section__label">Top Ranked Molecular Leads</p>
+        <p className="report-rationale report-rationale--visible">
+          This table shows the highest-ranked compounds from the generated candidate pool, not every molecule produced during the run.
+        </p>
         <div className="report-table-wrap">
           <table className="report-table">
             <thead>
@@ -242,10 +245,8 @@ function ReportPage() {
                 <th>Rank</th>
                 <th>Compound</th>
                 <th>SMILES</th>
-                <th>MW</th>
                 <th>SAS</th>
                 <th>Docking</th>
-                <th>Lipinski</th>
                 <th>ADMET</th>
               </tr>
             </thead>
@@ -257,9 +258,7 @@ function ReportPage() {
                       <td><Skeleton width={96} height={12} /></td>
                       <td><Skeleton width={140} height={12} /></td>
                       <td><Skeleton width={40} height={12} /></td>
-                      <td><Skeleton width={40} height={12} /></td>
                       <td><Skeleton width={60} height={12} /></td>
-                      <td><Skeleton width={52} height={20} /></td>
                       <td><Skeleton width={56} height={12} /></td>
                     </tr>
                   ))
@@ -275,15 +274,9 @@ function ReportPage() {
                           <span className="report-smiles">{truncateSmiles(lead.smiles)}</span>
                         </Tooltip>
                       </td>
-                      <td>{lead.molecular_weight ?? '-'}</td>
                       <td style={{ color: sasColor(lead.sas_score) }}>{lead.sas_score ?? '-'}</td>
                       <td className="report-docking" style={{ color: dockingColor(lead.docking_score) }}>
                         {lead.docking_score ?? '-'}
-                      </td>
-                      <td>
-                        <Badge variant={lead.lipinski_pass ? 'success' : 'danger'}>
-                          {lead.lipinski_pass ? 'PASS' : 'FAIL'}
-                        </Badge>
                       </td>
                       <td>
                         <div className="report-admet-squares">
@@ -433,7 +426,7 @@ function ReportPage() {
 
       <section className="report-cta">
         <h2>Export this report</h2>
-        <p>Includes all candidates, scores, structures, and a generated target summary.</p>
+        <p>Includes the top-ranked compounds, their scores, structures, and the generated target review.</p>
         <Button size="lg" loading={isDownloading} onClick={handleDownload}>
           Download PDF
         </Button>
